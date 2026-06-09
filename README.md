@@ -28,6 +28,7 @@ notifier.sh pick     # fzf picker; Enter opens the PR in your browser
 notifier.sh list     # plain list to stdout
 notifier.sh new      # count of unread relevant notifications
 notifier.sh inbox    # list unread notifications (reason + title)
+notifier.sh npick    # fzf picker of unread notifications; Enter opens in browser
 notifier.sh read     # mark all relevant notifications read (clears ●)
 notifier.sh json     # raw gh JSON (debugging)
 ```
@@ -62,7 +63,8 @@ bind-key g run-shell "tmux popup -E '~/github-tmux-notifier/notifier.sh pick'"
 ```
 
 - The status segment refreshes on tmux's `status-interval` (currently 15s).
-- `prefix + g` opens the fzf popup. Enter opens the highlighted PR in the browser.
+- `prefix + g` opens the PR fzf popup. Enter opens the highlighted PR in the browser.
+- `prefix + i` opens the **notifications** fzf popup (the actual update alerts).
 - `prefix + G` marks relevant notifications read, clearing the red `●N`.
 
 Reload after editing: `tmux source-file ~/.tmux.conf`.

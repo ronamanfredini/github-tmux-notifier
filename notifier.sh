@@ -72,6 +72,20 @@ cmd_inbox() {
   fetch_notifs | jq -r '.[] | "[\(.reason)] \(.repository.full_name) — \(.subject.title)"'
 }
 
+# fzf picker over unread notifications; Enter opens the PR/issue in the browser.
+cmd_npick() {
+  local sel
+  sel=$(fetch_notifs \
+    | jq -r '.[] | (.subject.url
+        | sub("api.github.com/repos";"github.com")
+        | sub("/pulls/";"/pull/")) as $html
+      | "\($html)\t[\(.reason)] \(.repository.full_name) — \(.subject.title)"' \
+    | fzf --with-nth=2.. --delimiter='\t' \
+          --prompt="notif > " --header="Enter: open in browser  |  Esc: quit") || return 0
+  local url="${sel%%$'\t'*}"
+  [[ -n "$url" ]] && open "$url"
+}
+
 cmd_read() {
   # Mark every relevant unread thread as read on GitHub, then bust the cache.
   fetch_notifs | jq -r '.[].id' | while read -r id; do
@@ -113,7 +127,8 @@ case "${1:-status}" in
   pick)   cmd_pick ;;
   new)    cmd_new ;;
   inbox)  cmd_inbox ;;
+  npick)  cmd_npick ;;
   read)   cmd_read ;;
   json)   fetch ;;
-  *) echo "usage: $0 {status|pick|list|new|inbox|read|json}" >&2; exit 1 ;;
+  *) echo "usage: $0 {status|pick|list|new|inbox|npick|read|json}" >&2; exit 1 ;;
 esac
