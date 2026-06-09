@@ -61,8 +61,13 @@ Added to `~/.tmux.conf`:
 
 ```tmux
 set -g status-right "#(~/github-tmux-notifier/notifier.sh status) #{?window_bigger,[#{window_offset_x}#,#{window_offset_y}] ,}\"#{=21:pane_title}\" %H:%M %d-%b-%y"
-bind-key g run-shell "tmux popup -E '~/github-tmux-notifier/notifier.sh pick'"
+bind-key g popup -E -w 90% -h 70% "~/github-tmux-notifier/notifier.sh pick"
+bind-key i popup -E -w 90% -h 70% "~/github-tmux-notifier/notifier.sh npick"
+bind-key G run-shell "~/github-tmux-notifier/notifier.sh read"
 ```
+
+The `-w 90% -h 70%` keeps the popup large enough that PR rows (including the
+`(updated Nm ago)` tail) aren't truncated — bump them if you want more room.
 
 - The status segment refreshes on tmux's `status-interval` (currently 15s).
 - `prefix + g` opens the PR fzf popup. Enter opens the highlighted PR in the browser.
