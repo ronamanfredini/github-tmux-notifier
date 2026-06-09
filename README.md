@@ -29,6 +29,7 @@ notifier.sh list     # plain list to stdout
 notifier.sh new      # count of unread relevant notifications
 notifier.sh inbox    # list unread notifications (reason + title)
 notifier.sh npick    # fzf picker of unread notifications; Enter opens in browser
+                     #   PR rows are tagged: green "-- merged", red "-- closed"
 notifier.sh read     # mark all relevant notifications read (clears ●)
 notifier.sh json     # raw gh JSON (debugging)
 ```

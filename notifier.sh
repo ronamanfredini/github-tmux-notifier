@@ -72,15 +72,35 @@ cmd_inbox() {
   fetch_notifs | jq -r '.[] | "[\(.reason)] \(.repository.full_name) — \(.subject.title)"'
 }
 
+# Build "html_url<TAB>label" rows, tagging PRs with their state (merged/closed).
+# One gh api call per PR to read state — only run on demand from npick.
+notif_rows() {
+  local g=$'\033[32m' r=$'\033[31m' z=$'\033[0m'   # green / red / reset (fzf --ansi)
+  fetch_notifs | jq -c '.[]' | while read -r row; do
+    local api type html reason repo title tag=""
+    api=$(jq -r '.subject.url // empty' <<<"$row")
+    type=$(jq -r '.subject.type' <<<"$row")
+    reason=$(jq -r '.reason' <<<"$row")
+    repo=$(jq -r '.repository.full_name' <<<"$row")
+    title=$(jq -r '.subject.title' <<<"$row")
+    html=$(sed -e 's#api.github.com/repos#github.com#' -e 's#/pulls/#/pull/#' <<<"$api")
+    if [[ "$type" == "PullRequest" && -n "$api" ]]; then
+      local st
+      st=$(gh api "$api" --jq 'if .merged then "merged" elif .state=="closed" then "closed" else "open" end' 2>/dev/null || echo "")
+      case "$st" in
+        merged) tag=" ${g}-- merged${z}" ;;
+        closed) tag=" ${r}-- closed${z}" ;;
+      esac
+    fi
+    printf '%s\t[%s] %s — %s%s\n' "$html" "$reason" "$repo" "$title" "$tag"
+  done
+}
+
 # fzf picker over unread notifications; Enter opens the PR/issue in the browser.
 cmd_npick() {
   local sel
-  sel=$(fetch_notifs \
-    | jq -r '.[] | (.subject.url
-        | sub("api.github.com/repos";"github.com")
-        | sub("/pulls/";"/pull/")) as $html
-      | "\($html)\t[\(.reason)] \(.repository.full_name) — \(.subject.title)"' \
-    | fzf --with-nth=2.. --delimiter='\t' \
+  sel=$(notif_rows \
+    | fzf --ansi --with-nth=2.. --delimiter='\t' \
           --prompt="notif > " --header="Enter: open in browser  |  Esc: quit") || return 0
   local url="${sel%%$'\t'*}"
   [[ -n "$url" ]] && open "$url"
@@ -128,6 +148,7 @@ case "${1:-status}" in
   new)    cmd_new ;;
   inbox)  cmd_inbox ;;
   npick)  cmd_npick ;;
+  rows)   notif_rows ;;
   read)   cmd_read ;;
   json)   fetch ;;
   *) echo "usage: $0 {status|pick|list|new|inbox|npick|read|json}" >&2; exit 1 ;;
