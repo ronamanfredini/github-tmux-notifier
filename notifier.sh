@@ -132,9 +132,15 @@ cmd_list() {
 }
 
 cmd_pick() {
-  local sel
-  sel=$(fetch | jq -r '.[] | "\(.url)\t#\(.number) [\(.repository.nameWithOwner)] \(.title) — @\(.author.login)"' \
-    | fzf --with-nth=2.. --delimiter='\t' \
+  local sel d=$'\033[2m' z=$'\033[0m'   # dim / reset for the "Nm ago" suffix
+  sel=$(fetch | jq -r --arg d "$d" --arg z "$z" '
+      def rel: (now - (.updatedAt|fromdateiso8601)) as $s
+        | if   $s < 60    then "just now"
+          elif $s < 3600  then "\(($s/60)|floor)m ago"
+          elif $s < 86400 then "\(($s/3600)|floor)h ago"
+          else                 "\(($s/86400)|floor)d ago" end;
+      .[] | "\(.url)\t#\(.number) [\(.repository.nameWithOwner)] \(.title) — @\(.author.login)  \($d)(updated \(rel))\($z)"' \
+    | fzf --ansi --with-nth=2.. --delimiter='\t' \
           --prompt="PR > " --header="Enter: open in browser  |  Esc: quit" \
           --preview-window=hidden) || return 0
   local url="${sel%%$'\t'*}"

@@ -25,6 +25,7 @@ zero matching PRs, so the bar stays clean.
 ```bash
 notifier.sh status   # tmux line: "<involved> ●<new>", e.g. " 14 ●5"  (empty if 0)
 notifier.sh pick     # fzf picker; Enter opens the PR in your browser
+                     #   each row shows a dim "(updated Nm ago)" on the right
 notifier.sh list     # plain list to stdout
 notifier.sh new      # count of unread relevant notifications
 notifier.sh inbox    # list unread notifications (reason + title)
