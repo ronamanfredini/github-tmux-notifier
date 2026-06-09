@@ -2,9 +2,12 @@
 # github-tui-notifier — PRs involving you, in your tmux status bar.
 #
 # Modes:
-#   notifier.sh status   -> prints one line for tmux (e.g. "  3")  [empty if 0]
+#   notifier.sh status   -> tmux line: "<involved> ●<new>"  (●N = unread updates)
 #   notifier.sh pick      -> fzf picker; Enter opens PR in browser
 #   notifier.sh list      -> plain list to stdout
+#   notifier.sh new       -> count of unread relevant notifications
+#   notifier.sh inbox     -> list unread notifications (reason + title)
+#   notifier.sh read      -> mark all relevant notifications read (clears ●)
 #   notifier.sh json      -> raw gh json (for debugging)
 #
 # Requires: gh (authenticated), jq, fzf (for `pick`).
@@ -17,11 +20,17 @@ set -euo pipefail
 ME="$(gh api user --jq .login 2>/dev/null || echo "@me")"
 SEARCH=(gh search prs --involves="$ME" --state=open --limit=50 --sort=updated)
 
-# Cache so tmux polling every 30s doesn't hammer the API.
+# Notification reasons that mean "a PR I care about got updated".
+# Drops "subscribed" (dependency-bot noise) and CI chatter.
+REASONS='["review_requested","mention","team_mention","author","comment","assign"]'
+
+# Cache so tmux polling doesn't hammer the API.
 CACHE="${TMPDIR:-/tmp}/gh-notifier-${ME}.json"
+NCACHE="${TMPDIR:-/tmp}/gh-notifier-notif-${ME}.json"
 CACHE_TTL=60   # seconds
 
 ICON=""
+NEW_COLOR="colour203"   # tmux colour for the ●N "new updates" marker
 JSON_FIELDS=number,title,url,repository,author,updatedAt
 # -----------------------------------------------------------------------------
 
@@ -41,10 +50,47 @@ fetch() {
   fi
 }
 
+# Unread notifications whose reason is in REASONS (cached like fetch()).
+fetch_notifs() {
+  if [[ -f "$NCACHE" ]]; then
+    local age
+    age=$(( $(date +%s) - $(stat -f %m "$NCACHE" 2>/dev/null || stat -c %Y "$NCACHE") ))
+    [[ $age -lt $CACHE_TTL ]] && { cat "$NCACHE"; return; }
+  fi
+  if out=$(gh api "/notifications?per_page=100" 2>/dev/null \
+            | jq -c --argjson r "$REASONS" '[.[] | select(.reason as $x | $r | index($x))]'); then
+    printf '%s' "$out" > "$NCACHE"
+    printf '%s' "$out"
+  else
+    [[ -f "$NCACHE" ]] && cat "$NCACHE" || echo '[]'
+  fi
+}
+
+cmd_new() { fetch_notifs | jq 'length'; }
+
+cmd_inbox() {
+  fetch_notifs | jq -r '.[] | "[\(.reason)] \(.repository.full_name) — \(.subject.title)"'
+}
+
+cmd_read() {
+  # Mark every relevant unread thread as read on GitHub, then bust the cache.
+  fetch_notifs | jq -r '.[].id' | while read -r id; do
+    [[ -n "$id" ]] && gh api -X PATCH "/notifications/threads/$id" >/dev/null 2>&1 || true
+  done
+  rm -f "$NCACHE"
+  echo "marked read"
+}
+
 cmd_status() {
-  local n
+  local n new out=""
   n=$(fetch | jq 'length')
-  [[ "$n" -gt 0 ]] && printf '%s %s' "$ICON" "$n" || true
+  new=$(fetch_notifs | jq 'length')
+  [[ "$n" -gt 0 ]] && out="$ICON $n"
+  if [[ "$new" -gt 0 ]]; then
+    [[ -n "$out" ]] && out="$out "
+    out="$out#[fg=$NEW_COLOR]●$new#[default]"
+  fi
+  printf '%s' "$out"
 }
 
 cmd_list() {
@@ -65,6 +111,9 @@ case "${1:-status}" in
   status) cmd_status ;;
   list)   cmd_list ;;
   pick)   cmd_pick ;;
+  new)    cmd_new ;;
+  inbox)  cmd_inbox ;;
+  read)   cmd_read ;;
   json)   fetch ;;
-  *) echo "usage: $0 {status|pick|list|json}" >&2; exit 1 ;;
+  *) echo "usage: $0 {status|pick|list|new|inbox|read|json}" >&2; exit 1 ;;
 esac

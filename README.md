@@ -23,11 +23,34 @@ zero matching PRs, so the bar stays clean.
 ## Modes
 
 ```bash
-notifier.sh status   # one line for tmux, e.g. " 14"  (empty if 0)
+notifier.sh status   # tmux line: "<involved> ●<new>", e.g. " 14 ●5"  (empty if 0)
 notifier.sh pick     # fzf picker; Enter opens the PR in your browser
 notifier.sh list     # plain list to stdout
+notifier.sh new      # count of unread relevant notifications
+notifier.sh inbox    # list unread notifications (reason + title)
+notifier.sh read     # mark all relevant notifications read (clears ●)
 notifier.sh json     # raw gh JSON (debugging)
 ```
+
+## Update alerts (the red ●N)
+
+The count (` 14`) is a snapshot of open PRs involving you. The **`●N`** marker is
+the live "something changed" signal: it counts *unread* GitHub notifications whose
+`reason` means a PR you care about got activity —
+
+| reason            | meaning                          |
+|-------------------|----------------------------------|
+| `review_requested`| you were added as a reviewer     |
+| `mention`         | you were @-mentioned             |
+| `team_mention`    | a team you're in was mentioned   |
+| `author`          | your own PR got activity         |
+| `comment`         | new comment on a thread you follow |
+| `assign`          | you were assigned                |
+
+`subscribed` (dependency-bot noise) and CI chatter are filtered out — edit
+`REASONS` in `notifier.sh` to adjust. When a watched PR is updated, GitHub marks
+its thread unread, `●N` rises, and the status-bar text changes. Clear it with
+`prefix + G` (marks those threads read on GitHub).
 
 ## tmux integration
 
@@ -40,6 +63,7 @@ bind-key g run-shell "tmux popup -E '~/github-tmux-notifier/notifier.sh pick'"
 
 - The status segment refreshes on tmux's `status-interval` (currently 15s).
 - `prefix + g` opens the fzf popup. Enter opens the highlighted PR in the browser.
+- `prefix + G` marks relevant notifications read, clearing the red `●N`.
 
 Reload after editing: `tmux source-file ~/.tmux.conf`.
 
@@ -80,3 +104,5 @@ served so the bar never shows errors.
   resolves your real login via `gh api user`.
 - **Popup empty** — confirm `fzf` is installed and on `PATH`.
 - **Force refresh** — `rm "$TMPDIR"/gh-notifier-*.json`.
+- **`●N` won't clear** — `notifier.sh read` marks threads read on GitHub; the
+  marker drops on the next refresh (≤`CACHE_TTL`).
